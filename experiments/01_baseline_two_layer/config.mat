@@ -1,0 +1,113 @@
+# Created by Octave 11.3.0, Sun Dec 13 21:04:34 2026 UTC
+# name: generationConfig
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 11
+# name: name
+# type: sq_string
+# elements: 1
+# length: 21
+01_baseline_two_layer
+
+
+# name: gridSize
+# type: scalar
+32
+
+
+# name: coefficients
+# type: matrix
+# rows: 1
+# columns: 4
+ 1 2 4 8
+
+
+# name: fractions
+# type: matrix
+# rows: 1
+# columns: 3
+ 0.25 0.5 0.75
+
+
+# name: orientations
+# type: cell
+# rows: 1
+# columns: 2
+# name: <cell-element>
+# type: sq_string
+# elements: 1
+# length: 10
+horizontal
+
+
+
+# name: <cell-element>
+# type: sq_string
+# elements: 1
+# length: 8
+vertical
+
+
+
+
+
+# name: randomSeed
+# type: scalar
+42
+
+
+# name: numberOfProfiles
+# type: scalar
+18
+
+
+# name: numberOfSamples
+# type: scalar
+36
+
+
+# name: numberOfFeatures
+# type: scalar
+1024
+
+
+# name: targetNames
+# type: cell
+# rows: 1
+# columns: 3
+# name: <cell-element>
+# type: sq_string
+# elements: 1
+# length: 3
+Kxx
+
+
+
+# name: <cell-element>
+# type: sq_string
+# elements: 1
+# length: 3
+Kyy
+
+
+
+# name: <cell-element>
+# type: sq_string
+# elements: 1
+# length: 3
+Kxy
+
+
+
+
+
+# name: method
+# type: sq_string
+# elements: 1
+# length: 25
+Analytical homogenization
+
+
+
+
