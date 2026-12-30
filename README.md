@@ -1,12 +1,13 @@
-# MLS-SVR для тензоров Laplace и Brinkman
+# MLS-SVR • Training in GNU Octave
 
-Две независимые задачи с общим порядком компонент Kxx, Kyy, Kxy. Обе модели предсказывают компоненты матричного логарифма. После применения матричной экспоненты получается симметричный положительно определённый тензор K. Выборка, признаки и источник эталонов у задач различаются.
+Dieses Projekt schätzt den effektiven Permeabilitätstensor geschichteter Materialien. Zwei Modelle lernen jeweils drei Komponenten. Laplace verwendet analytische Referenzwerte, Brinkman verwendet Ergebnisse lokaler Finite-Elemente-Rechnungen (FEM). Die trainierten Modelle lassen sich in Amandus ohne Octave ausführen.
 
-## Запуск
+## Erster Durchlauf
 
-В GNU Octave откройте корень MLS-SVR. Проверено в Octave 9.4. Для графиков нужен графический пакет Octave, например Qt или gnuplot с Ghostscript. Обучение работает без графического интерфейса.
+Den Zweig `final` aus [wladysh/MLS-SVR](https://github.com/wladysh/MLS-SVR/tree/final) verwenden. In GNU Octave das Verzeichnis mit `setup_paths.m` öffnen. Im dokumentierten Windows-Aufbau liegt es unter `C:/dok/Bachelor/MLSSVR`. Bei einem anderen Speicherort die erste Zeile anpassen.
 
 ```matlab
+cd('C:/dok/Bachelor/MLSSVR')
 setup_paths
 check_training
 b = train_brinkman();
@@ -15,7 +16,9 @@ plot_results(b)
 plot_results(l)
 ```
 
-Полный запуск Laplace с 20 000 обучающих и 4000 тестовых сеток требует нескольких гигабайт оперативной памяти. Для ускорения желательно использовать OpenBLAS. В режиме quick используются 800 и 200 сеток.
+Der Test endet mit `Training checks passed`. Er vergleicht unter anderem das blockweise Training auf kleinen Datensätzen mit der ursprünglichen Implementierung. Die Variablen `b` und `l` enthalten die jeweiligen Ausgabepfade. Für die Diagramme benötigt Octave ein Grafik-Backend.
+
+## Vollständiges Laplace-Modell
 
 ```matlab
 setup_paths
@@ -23,76 +26,82 @@ l = train_laplace('full', 20261230);
 plot_results(l)
 ```
 
-Из WSL без открытого окна Octave можно выполнить
+| Modus | Training | Test | Ausgabe |
+|---|---:|---:|---|
+| Laplace quick | 800 | 200 | `runs/laplace_quick` |
+| Laplace full | 20 000 | 4 000 | `runs/laplace_full` |
+| Brinkman, finales Modell | 40 | 24 | `runs/brinkman` |
 
-```bash
-octave-cli -qf --eval "setup_paths; check_training; train_brinkman; train_laplace('full');"
-```
+Die Zahlen bezeichnen Raster. Mehrere Drehungen können zum selben Ausgangsmaterial gehören. Der vollständige Lauf benötigt mehrere GB RAM. Ein erneuter Lauf desselben Modus überschreibt die zugehörigen Ergebnisdateien. Frühere Versuche bei Bedarf vorher sichern.
 
-Каждый режим обновляет свою папку в runs. Скопируйте нужные результаты перед повторным запуском того же режима. В dataset.mat записываются сетки, эталоны Y и метаданные. В evaluation.mat — тестовые предсказания P, эталоны Y и кривая. learning_curve.csv содержит число сеток, RMSE по трём компонентам, медиану и среднее относительной ошибки Фробениуса в процентах. Ошибка учитывает Kxy дважды. Для повторного построения графиков обучение не нужно.
+## Ergebnisse erneut anzeigen
 
 ```matlab
 setup_paths
-plot_results('runs/laplace_full')
 plot_results('runs/brinkman')
+plot_results('runs/laplace_full')
 ```
 
-Результат — learning_curve.png и parity.png. Готовые графики и компактные таблицы полного запуска находятся в examples. Линия равенства на графиках показывает идеальное совпадение.
+`dataset.mat` enthält Eingaben und Referenzen. `evaluation.mat` enthält die ausgewerteten Vorhersagen. Aus diesen Daten entstehen `learning_curve.png` und `parity.png`. In der zweiten Grafik zeigt der Abstand zur Diagonalen den Vorhersagefehler. `learning_curve.csv` enthält die Zahlenwerte. Die Ordner unter `examples/` enthalten bereits ausgewertete Läufe.
 
-## Организация исходников
+## Vom Raster zum Trainingspaar
 
-| Папка | Назначение |
+### Laplace
+
+`laplace/laplace_dataset.m` zieht zwei Permeabilitäten aus einer logarithmisch gleichverteilten Verteilung zwischen 0,01 und 10 Darcy. Die erste Schicht ist 1 bis 31 Zellen breit. Die zweite belegt den Rest der Periode. Acht zufällige Winkel zwischen 0° und 180° gehören gemeinsam zum Trainings- oder Testdatensatz.
+
+Für den Anteil $f=d/32$ und die Permeabilitäten $a,b$ gilt entlang und quer zu den Schichten
+
+$$
+K_{\parallel}=fa+(1-f)b,\qquad
+K_{\perp}=\left(f/a+(1-f)/b\right)^{-1}.
+$$
+
+Mit der Drehmatrix $Q(\theta)$ entsteht $K=Q\,\mathrm{diag}(K_{\parallel},K_{\perp})Q^T$. Bei $a=1$, $b=5$ und gleicher Dicke sind die Hauptwerte 3 und 5/3. Bei 45° ergeben sich $K_{xx}=K_{yy}=7/3$ und $K_{xy}=2/3$. Damit lässt sich auch die Vorzeichenkonvention prüfen.
+
+`train_laplace.m` logarithmiert die 1 024 positiven Rasterwerte. `fit_prefixes.m` trennt Mittelwert und Abweichungen der Ausgaben und nutzt blockweise Cholesky-Zerlegungen. Das vermeidet den direkten Aufbau eines Systems mit 60 000 Zeilen und Spalten. Die Parameter sind fest gewählt mit $p=0{,}0001666191802$, $\gamma=1000/3$ und $\lambda=1$.
+
+### Brinkman
+
+`brinkman/cells.csv` enthält 26 FEM-Rechnungen ohne Kopfzeile. Jede Zeile hat 1 031 Werte in der Reihenfolge Breite, tx, ty, Kxx, Kyy, Kxy, Kyx und 1 024 Widerstandswerte. `brinkman_dataset.m` nimmt zwei Kontrollrichtungen heraus, prüft die Symmetrie und mittelt Kxy und Kyx. Bei Transposition und Spiegelung wird auch der Tensor transformiert. Identische Merkmalsvektoren werden nur einmal übernommen.
+
+Der erste Eingang ist der Flüssigkeitsanteil. Für jede der 25 Kombinationen von dx und dy zwischen −2 und 2 wird das Raster periodisch verschoben. Der Anteil der Zellen, deren Phase sich dadurch ändert, beschreibt die Schichtstruktur. Die Verschiebung (0, 0) liefert immer null. Zusammen ergeben sich 26 Merkmale. Unterschiedliche Geometrien können dieselben Merkmale besitzen.
+
+| Schritt | Breiten in Rasterzellen |
 |---|---|
-| mlssvr | Kerfun, MLSSVRTrain и MLSSVRPredict из [wladysh/MLS-SVR](https://github.com/wladysh/MLS-SVR/tree/5f4f98088659199c1a6a6ca74415c21d15507478), исходный README и сведения об авторстве |
-| laplace | генератор слоёв, блочное решение, обучение по растущим подвыборкам |
-| brinkman | исходные FEM-ячейки, симметрии, признаки, подбор параметров, обучение |
-| common | матричный логарифм и экспонента, прогноз, оценка кривой, экспорт |
-| visualization | построение графиков по сохранённым данным |
-| tests | проверка блочного алгоритма по исходному решению Xu и разделения групп |
+| Training zur Parameterwahl | 8, 16, 24 |
+| Validierung | 12, 20 |
+| Unabhängig gehaltene Testbreiten | 10, 14, 18 |
 
-В Kerfun исправлена кодировка комментария об авторе. Условия исходной реализации Xu указаны в mlssvr/README.md и COPYING. При переносе из Layers20k и train_brinkman3 сохранены методы для трёх выходов. Ранние сравнения с одиночным SVR и альтернативные представления целевых значений исключены.
+`train_brinkman.m` prüft 54 Kombinationen aus $p$, $\lambda$ und $\gamma$. Die kleinste mittlere relative Validierungsabweichung bestimmt die Auswahl in `selection.mat`. Das abschließende Training schließt die Validierungsbreiten ein. Für weitere FEM-Daten benötigt `brinkman/generate_cells.sh` das separate Programm `brinkman3_cell` und seine Parameterdatei. Dieses Programm fehlt in der geprüften Amandus-Fassung. Ein kompatibler Datensatz lässt sich mit `train_brinkman('cells_new.csv')` einlesen.
 
-## Laplace
+## Gemeinsames Modell und Export
 
-laplace_dataset(N) создаёт N пар материалов с двумя проницаемостями из логарифмически равномерного диапазона от 0,01 до 10 и толщиной 1–31. Для каждой пары используется восемь углов. Столбцы meta — номер материала, угол в градусах, две толщины, две проницаемости. Вся группа попадает в одну часть выборки. Вход — логарифмы 1024 положительных значений, обход по строкам сверху вниз.
+Die Implementierung in `mlssvr/` basiert auf [MLSSVR von Xu et al.](https://github.com/pzczxs/MLSSVR). Hinweise zu Urheberschaft und Lizenz stehen im Originalprojekt und in `COPYING`. Die Verzeichnisse `laplace/` und `brinkman/` legen die Eingaben fest. `common/` enthält die Tensoroperationen, Auswertung und Dateiausgabe. `visualization/` zeichnet die Ergebnisse. `tests/` prüft Training und Datentrennung.
 
-Эталон вычисляется аналитически для идеальных слоёв. Вдоль слоёв берётся взвешенное арифметическое среднее, поперёк — гармоническое. Тензор поворачивается на заданный угол. Дискретизация на растре и FEM с периодическими границами могут дать иной ответ.
+### Warum der Matrixlogarithmus?
 
-При полном обучении исходная система Xu имела бы размер 60 000 × 60 000. Функция fit_prefixes разделяет среднюю компоненту и отклонения и дважды применяет блочное разложение Холецкого. Используется исходная Kerfun. На малом примере check_training сравнивает два размера обучающей выборки с MLSSVRTrain и MLSSVRPredict. Параметры фиксированы заранее, p = 0,0001666191802, γ = 1000/3, λ = 1.
+Ein symmetrischer positiv definiter Tensor besitzt positive Eigenwerte. Für $K=Q\,\mathrm{diag}(k_1,k_2)Q^T$ berechnet `tensor_log.m` den Logarithmus der Eigenwerte und setzt die Matrix wieder zusammen. Die drei Trainingsziele sind die Einträge xx, yy und xy dieser Matrix. Auch ein negatives Kxy ist zulässig.
 
-## Brinkman
+`common/predict_tensor.m` berechnet für einen Merkmalsvektor $x$ die drei Werte
 
-В brinkman/cells.csv лежат 26 исходных решений FEM. Строка содержит ширину, tx, ty, Kxx, Kyy, Kxy, Kyx и 1024 значения сопротивления. Две контрольные ориентации при ширине 16 исключаются из обучения. После отражений, транспонирования и удаления повторяющихся признаков остаются 64 строки. Вязкость равна 1, фазы имеют сопротивление 0 и 1000. Сетка обходится по столбцам снизу вверх. Используется доля жидкости и 25 долей несовпадения при периодических сдвигах.
+$$
+z(x)=b+\sum_{i=1}^{n}\exp(-p\lVert x-x_i\rVert_2^2)W_i.
+$$
 
-Ширины 8, 16, 24 образуют обучение, 12 и 20 — валидацию, 10, 14 и 18 — тест. Параметры выбираются по средней относительной ошибке на валидации. Затем модель обучается на 40 строках, тестируется на 24. Кривая показывает добавление целых групп ширины с фиксированными выбранными параметрами. Это один порядок добавления, без доверительных интервалов. Преобразованные копии не являются независимыми материалами.
+Aus diesen Werten entsteht eine symmetrische Matrix. Die Matrixexponentialfunktion bildet sie auf einen positiv definiten Tensor ab. Diese Eigenschaft garantiert allein keine hohe Vorhersagegenauigkeit.
 
-Для повторного получения FEM-меток нужна соседняя папка amandus-final. Скрипт запускает генератор Amandus RT2, сохраняет новый CSV и оставляет исходные данные нетронутыми.
+### Übergabe an Amandus
 
-```bash
-cmake -S ../amandus-final -B ../amandus-final/build/tensors -DCMAKE_BUILD_TYPE=Release
-cmake --build ../amandus-final/build/tensors --target brinkman_hmm_brinkman3_cell -j2
-bash brinkman/generate_cells.sh ../amandus-final/build/tensors/brinkman_hmm cells_new.csv
-octave-cli -qf --eval "setup_paths; train_brinkman('cells_new.csv');"
-```
+`common/export_model.m` schreibt je Lauf ein Modell und die zugehörigen Prüfdaten. Für den regulären Einsatz die Dateien jeweils zusammen übernehmen.
 
-## Проверка и перенос в Amandus
+| Verzeichnis | Modell | Prüfdaten |
+|---|---|---|
+| `runs/laplace_full` | `laplace.bin` | `laplace_test.csv` |
+| `runs/brinkman` | `brinkman.bin` | `brinkman_test.csv` |
 
-Оба бинарных формата версии 1 используют little-endian. После четырёх символов идут uint32 для версии, числа обучающих строк и признаков. ML3T дополнительно хранит число выходов 3. Далее идут double для p, строк признаков, трёх весов на строку и трёх смещений. CSV хранит исходную сетку, прогноз Octave и для Brinkman ещё три значения FEM.
+Das Binärformat verwendet Little Endian. Auf die vier Kennzeichenbytes ML3T oder BR3K folgen Version 1, Anzahl der Trainingsraster und Merkmalszahl als uint32. ML3T enthält zusätzlich die Ausgabezahl 3 als uint32. Danach folgen als double der Kernelparameter p, die Merkmalsmatrix und die Gewichtsmatrix jeweils zeilenweise sowie drei Biaswerte.
 
-Сначала проверьте новую пару файлов без изменения установленных моделей.
+Die Testdateien beginnen mit 1 024 Rohwerten und drei Octave-Prognosen in der Reihenfolge Kxx, Kyy, Kxy. Brinkman ergänzt die drei FEM-Werte. Die Laplace-Datei enthält 1 027 Spalten, die Brinkman-Datei 1 030. Die Laplace-Validierung in C++ prüft somit die Übereinstimmung mit Octave. Für die analytische Genauigkeit sind die Referenzen in `evaluation.mat` maßgeblich.
 
-```bash
-cmake -S ../amandus-final/machine_learning -B ../amandus-final/build/ml -DCMAKE_BUILD_TYPE=Release
-cmake --build ../amandus-final/build/ml -j4
-../amandus-final/build/ml/ml_validate brinkman runs/brinkman 24
-../amandus-final/build/ml/ml_validate laplace runs/laplace_full 4000
-```
-
-Для quick используйте runs/laplace_quick и 200. Штатные тесты Amandus рассчитаны на полную версию. После успешной проверки для замены весов и эталонов выполните следующие команды. Они перезапишут четыре файла. Исходная версия остаётся в ZIP.
-
-```bash
-dest=../amandus-final/machine_learning/models
-cp runs/brinkman/{brinkman3.bin,brinkman3_test.csv} "$dest/"
-cp runs/laplace_full/{matrixlog_model.bin,matrixlog_test.csv} "$dest/"
-ctest --test-dir ../amandus-final/build/ml --output-on-failure
-```
+[Weiter zur Integration in Amandus](https://github.com/wladysh/amandus-bachelorarbeit/blob/final/amandus-copy/machine_learning/README.md)
