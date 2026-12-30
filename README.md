@@ -1,96 +1,98 @@
-# MLSSVR
-Multi-output Least-Squares Support Vector Regression Machines
+# MLS-SVR для тензоров Laplace и Brinkman
 
-## 1. Introduction
+Две независимые задачи с общим порядком компонент Kxx, Kyy, Kxy. Обе модели предсказывают компоненты матричного логарифма. После применения матричной экспоненты получается симметричный положительно определённый тензор K. Выборка, признаки и источник эталонов у задач различаются.
 
-### 1.1. Description
-Multi-output regression aims at learning a mapping from a multivariate input feature space to a multivariate output space. Despite its potential usefulness, the standard formulation of the least-squares support vector regression machine (LS-SVR) [1][2] cannot cope with the multi-output case. The usual procedure is to train multiple independent LS-SVR, thus disregarding the underlying (potentially nonlinear) cross relatedness among different outputs. 
+## Запуск
 
-To address this problem, inspired by the multi-task learning methods (such as [3]), Xu et. al. [4] proprosed a novel approach, Multi-output LS-SVR (MLS-SVR), in multi-output setting. MLSSVR is a MATLAB implementation of MLS-SVR with the more efficient training algorithm in [4]. 
+В GNU Octave откройте корень MLS-SVR. Проверено в Octave 9.4. Для графиков нужен графический пакет Octave, например Qt или gnuplot с Ghostscript. Обучение работает без графического интерфейса.
 
-### 1.2. News, Comments, and Bug Reports.
-We highly appreciate any suggestion, comment, and bug report.
-
-### 1.3. License
-MLSSVR is a free MATLAB toolbox; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version.
-
-MLSSVR is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License along with MLSSVR; if not, write to the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA.
-
-## 2. How to Use MLS-SVR
-
-### 2.1. Command Line & Input Parameters
-
-```
-matlab> [alpha, b] = MLSSVRTrain(training_instance_matrix, training_label_vector, gamma, lambda, p);
-  -training_instance_matrix:
-    An n by d matrix of d training instances with d features.
-    It should be dense (type must be double).
-  -training_label_vector:
-    An n by 1 vector of training labels (type must be double).
-  -gamma: 
-    A positive real regularized parameter (type must be double). 
-  -lambda: 
-    Another positive real regularized parameter (type must be double). 
-  -p: 
-    The positive hyperparameter of radial basis function (RBF) kernel function (type must be double). 
+```matlab
+setup_paths
+check_training
+b = train_brinkman();
+l = train_laplace('quick');
+plot_results(b)
+plot_results(l)
 ```
 
-```
-matlab> [predicted_label, total_squared_error, squared_correlation_coefficient] = MLSSVRPredict(testing_instance_matrix, testing_label_vector, training_instance_matrix, alpha, b, lambda, p);
-  -testing_instance_matrix: 
-    An n by d matrix of n testing instances with d features. It should be dense (type must be double). 
-  -testing_instance_matrix:
-    An n by d matrix of n testing instances with d features.
-    It should be dense (type must be double). 
-  -testing_label_vector:
-    An n by 1 vector of prediction labels. If labels of test
-    data are unknown, simply use any random values. (type must be double)
-  -training_instance_matrix: 
-    The instance matrix used for training. 
-  -alpha:
-    The output of MLSSVRTrain.
-  -b: 
-    The output of MLSSVRTrain. 
-  -lambda:
-    A positive real regularized parameter.
-    It should be same as counterpart in MLSSVRTrain. 
-  -p: 
-    The positive hyperparameter of RBF kernel function. 
-    It should be same as counterpart in MLSSVRTrain.  
+Полный запуск Laplace с 20 000 обучающих и 4000 тестовых сеток требует нескольких гигабайт оперативной памяти. Для ускорения желательно использовать OpenBLAS. В режиме quick используются 800 и 200 сеток.
+
+```matlab
+setup_paths
+l = train_laplace('full', 20261230);
+plot_results(l)
 ```
 
-### 2.2. Examples
+Из WSL без открытого окна Octave можно выполнить
 
-Train and test on the provided data polymer:
-
-```
-matlab> load polymer.mat
-matlab> [alpha, b] = MLSSVRTrain(trnX, trnY, 0.5, 4, 2);
-matlab> [predict_label, total_squared_error, squared_correlation_coefficient] = MLSSVRPredict(tstX, tstY, trnX, alpha, b, 4, 2); 
+```bash
+octave-cli -qf --eval "setup_paths; check_training; train_brinkman; train_laplace('full');"
 ```
 
-In order to select proper parameters with 10-fold cross validation, you can use the following utility: 
+Каждый режим обновляет свою папку в runs. Скопируйте нужные результаты перед повторным запуском того же режима. В dataset.mat записываются сетки, эталоны Y и метаданные. В evaluation.mat — тестовые предсказания P, эталоны Y и кривая. learning_curve.csv содержит число сеток, RMSE по трём компонентам, медиану и среднее относительной ошибки Фробениуса в процентах. Ошибка учитывает Kxy дважды. Для повторного построения графиков обучение не нужно.
 
+```matlab
+setup_paths
+plot_results('runs/laplace_full')
+plot_results('runs/brinkman')
 ```
-matlab> load polymer.mat
-matlab> [gamma, lambda, p, MSE] = GridMLSSVR(trnX, trnY, 10); 
+
+Результат — learning_curve.png и parity.png. Готовые графики и компактные таблицы полного запуска находятся в examples. Линия равенства на графиках показывает идеальное совпадение.
+
+## Организация исходников
+
+| Папка | Назначение |
+|---|---|
+| mlssvr | Kerfun, MLSSVRTrain и MLSSVRPredict из [wladysh/MLS-SVR](https://github.com/wladysh/MLS-SVR/tree/5f4f98088659199c1a6a6ca74415c21d15507478), исходный README и сведения об авторстве |
+| laplace | генератор слоёв, блочное решение, обучение по растущим подвыборкам |
+| brinkman | исходные FEM-ячейки, симметрии, признаки, подбор параметров, обучение |
+| common | матричный логарифм и экспонента, прогноз, оценка кривой, экспорт |
+| visualization | построение графиков по сохранённым данным |
+| tests | проверка блочного алгоритма по исходному решению Xu и разделения групп |
+
+В Kerfun исправлена кодировка комментария об авторе. Условия исходной реализации Xu указаны в mlssvr/README.md и COPYING. При переносе из Layers20k и train_brinkman3 сохранены методы для трёх выходов. Ранние сравнения с одиночным SVR и альтернативные представления целевых значений исключены.
+
+## Laplace
+
+laplace_dataset(N) создаёт N пар материалов с двумя проницаемостями из логарифмически равномерного диапазона от 0,01 до 10 и толщиной 1–31. Для каждой пары используется восемь углов. Столбцы meta — номер материала, угол в градусах, две толщины, две проницаемости. Вся группа попадает в одну часть выборки. Вход — логарифмы 1024 положительных значений, обход по строкам сверху вниз.
+
+Эталон вычисляется аналитически для идеальных слоёв. Вдоль слоёв берётся взвешенное арифметическое среднее, поперёк — гармоническое. Тензор поворачивается на заданный угол. Дискретизация на растре и FEM с периодическими границами могут дать иной ответ.
+
+При полном обучении исходная система Xu имела бы размер 60 000 × 60 000. Функция fit_prefixes разделяет среднюю компоненту и отклонения и дважды применяет блочное разложение Холецкого. Используется исходная Kerfun. На малом примере check_training сравнивает два размера обучающей выборки с MLSSVRTrain и MLSSVRPredict. Параметры фиксированы заранее, p = 0,0001666191802, γ = 1000/3, λ = 1.
+
+## Brinkman
+
+В brinkman/cells.csv лежат 26 исходных решений FEM. Строка содержит ширину, tx, ty, Kxx, Kyy, Kxy, Kyx и 1024 значения сопротивления. Две контрольные ориентации при ширине 16 исключаются из обучения. После отражений, транспонирования и удаления повторяющихся признаков остаются 64 строки. Вязкость равна 1, фазы имеют сопротивление 0 и 1000. Сетка обходится по столбцам снизу вверх. Используется доля жидкости и 25 долей несовпадения при периодических сдвигах.
+
+Ширины 8, 16, 24 образуют обучение, 12 и 20 — валидацию, 10, 14 и 18 — тест. Параметры выбираются по средней относительной ошибке на валидации. Затем модель обучается на 40 строках, тестируется на 24. Кривая показывает добавление целых групп ширины с фиксированными выбранными параметрами. Это один порядок добавления, без доверительных интервалов. Преобразованные копии не являются независимыми материалами.
+
+Для повторного получения FEM-меток нужна соседняя папка amandus-final. Скрипт запускает генератор Amandus RT2, сохраняет новый CSV и оставляет исходные данные нетронутыми.
+
+```bash
+cmake -S ../amandus-final -B ../amandus-final/build/tensors -DCMAKE_BUILD_TYPE=Release
+cmake --build ../amandus-final/build/tensors --target brinkman_hmm_brinkman3_cell -j2
+bash brinkman/generate_cells.sh ../amandus-final/build/tensors/brinkman_hmm cells_new.csv
+octave-cli -qf --eval "setup_paths; train_brinkman('cells_new.csv');"
 ```
 
-### 2.3. Additional Information
+## Проверка и перенос в Amandus
 
-This toolbox is written by [XU, Shuo](http://54xushuo.net/wiki/) from [Beijing University of Technology](http://www.bjut.edu.cn). If you find this toolbox useful, please cite MLS-SVR as follows:
+Оба бинарных формата версии 1 используют little-endian. После четырёх символов идут uint32 для версии, числа обучающих строк и признаков. ML3T дополнительно хранит число выходов 3. Далее идут double для p, строк признаков, трёх весов на строку и трёх смещений. CSV хранит исходную сетку, прогноз Octave и для Brinkman ещё три значения FEM.
 
-Shuo Xu, Xin An, Xiaodong Qiao, Lijun Zhu, and Lin Li, 2013. [Multi-Output Least-Squares Support Vector Regression Machines](http://doi.org/10.1016/j.patrec.2013.01.015). Pattern Recognition Letters, Vol. 34, No. 9, pp. 1078-1084. 
+Сначала проверьте новую пару файлов без изменения установленных моделей.
 
-For any question, please contact XU, Shuo at <xushuo@bjut.edu.cn> OR <pzczxs@gmail.com>.
+```bash
+cmake -S ../amandus-final/machine_learning -B ../amandus-final/build/ml -DCMAKE_BUILD_TYPE=Release
+cmake --build ../amandus-final/build/ml -j4
+../amandus-final/build/ml/ml_validate brinkman runs/brinkman 24
+../amandus-final/build/ml/ml_validate laplace runs/laplace_full 4000
+```
 
-## 3. References
-[1] C. Saunders, A. Gammerman, and V. Vovk, 1998. Ridge Regression Learning Algorithm in Dual Variables. *Proceedings of the 15th International Conference on Machine Learning (ICML)*, pp. 515-521. 
+Для quick используйте runs/laplace_quick и 200. Штатные тесты Amandus рассчитаны на полную версию. После успешной проверки для замены весов и эталонов выполните следующие команды. Они перезапишут четыре файла. Исходная версия остаётся в ZIP.
 
-[2] Johan A. K. Suyken, Tony van Gestel,  Jos de Brabanter, Bart de Moor, and Joos Vandewalle, 2002. Least-Squares Support Vector Machines. World Scientific Pub. Co.
-
-[3] Theodoros Evgeniou and Massimiliano Pontil, 2004. Regularized Multi-Task Learning. *Proceedings of the 10th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD)*, pp. 109-117. 
-
-[4] Shuo Xu, Xin An, Xiaodong Qiao, Lijun Zhu, and Lin Li, 2013. [Multi-Output Least-Squares Support Vector Regression Machines](http://doi.org/10.1016/j.patrec.2013.01.015). *Pattern Recognition Letters*, Vol. 34, No. 9, pp. 1078-1084. 
+```bash
+dest=../amandus-final/machine_learning/models
+cp runs/brinkman/{brinkman3.bin,brinkman3_test.csv} "$dest/"
+cp runs/laplace_full/{matrixlog_model.bin,matrixlog_test.csv} "$dest/"
+ctest --test-dir ../amandus-final/build/ml --output-on-failure
+```
