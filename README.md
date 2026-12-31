@@ -1,52 +1,71 @@
-# MLS-SVR • Training in GNU Octave
+# MLS-SVR für geschichtete Materialien
 
-Dieses Projekt schätzt den effektiven Permeabilitätstensor geschichteter Materialien. Zwei Modelle lernen jeweils drei Komponenten. Laplace verwendet analytische Referenzwerte, Brinkman verwendet Ergebnisse lokaler Finite-Elemente-Rechnungen (FEM). Die trainierten Modelle lassen sich in Amandus ohne Octave ausführen.
+Dieses Projekt trainiert zwei Modelle für den effektiven Permeabilitätstensor eines 32 × 32 großen Materialfelds. Die drei Ausgaben sind Kxx, Kyy und Kxy. [Amandus](https://github.com/wladysh/amandus-bachelorarbeit/tree/final) lädt die exportierten Gewichte und löst das globale Gleichungssystem.
 
-## Erster Durchlauf
+| Modell | Eingabe | Training | Referenz im Haupttest |
+|---|---|---:|---|
+| Laplace, quick | 1024 positive Koeffizienten | 800 Raster | 200 analytische Tensoren |
+| Laplace, full | 1024 positive Koeffizienten | 20 000 Raster | 4000 analytische Tensoren |
+| Brinkman | 38 Merkmale aus einem binären Raster | 2796 Raster | 180 spektral berechnete Tensoren |
 
-Den Zweig `final` aus [wladysh/MLS-SVR](https://github.com/wladysh/MLS-SVR/tree/final) verwenden. In GNU Octave das Verzeichnis mit `setup_paths.m` öffnen. Im dokumentierten Windows-Aufbau liegt es unter `C:/dok/Bachelor/MLSSVR`. Bei einem anderen Speicherort die erste Zeile anpassen.
+## Brinkman unter WSL und Windows
+
+Alle Befehle beginnen im Projektverzeichnis mit `setup_paths.m`. Das Verzeichnis `runs/` enthält lokale Ergebnisse. Wiederholte Läufe ersetzen Dateien im jeweiligen Unterordner. Bereits vorhandene Versuchsdaten vor dem ersten Lauf sichern.
+
+### 1. Merkmale berechnen
+
+In WSL eine Python-Umgebung mit NumPy und SciPy aktivieren. Der erste Aufruf prüft die Geometrien und die Zuordnung der gespeicherten Raster.
+
+```bash
+cd /mnt/c/dok/Bachelor/MLSSVR
+python3 -m pip install -r brinkman/requirements.txt
+python3 brinkman/generate.py
+python3 brinkman/prepare.py
+```
+
+### 2. In GNU Octave trainieren
 
 ```matlab
 cd('C:/dok/Bachelor/MLSSVR')
 setup_paths
 check_training
 b = train_brinkman();
-l = train_laplace('quick');
-plot_results(b)
-plot_results(l)
 ```
 
-Der Test endet mit `Training checks passed`. Er vergleicht unter anderem das blockweise Training auf kleinen Datensätzen mit der ursprünglichen Implementierung. Die Variablen `b` und `l` enthalten die jeweiligen Ausgabepfade. Für die Diagramme benötigt Octave ein Grafik-Backend.
+`check_training` vergleicht beide optimierten Trainingsverfahren auf kleinen Teilmengen mit den Originalfunktionen in `mlssvr/`. Die Prüfung benötigt die im ersten Schritt erzeugte Datei `runs/brinkman/training.mat`.
 
-## Vollständiges Laplace-Modell
+### 3. Export prüfen und Lernkurve berechnen
+
+```bash
+python3 brinkman/validate.py
+python3 brinkman/experiments.py
+```
+
+Die Validierung liest den Octave-Export ein und prüft die ersten zehn Trainingsvorhersagen. Erst nach den Genauigkeitsprüfungen schreibt sie die 24 Kontrollzeilen für Amandus. Für die zusätzliche Suche über zehn Parameterkombinationen den letzten Befehl mit `--search` ausführen. Maßgeblich ist der größere der beiden 95. Perzentilwerte der relativen Fehler von K und R auf 100 Validierungsfeldern. Die Suche protokolliert die Ergebnisse in `selection.csv`. Die für das reproduzierbare Training festgelegten Parameter bleiben unverändert.
+
+Unter Linux mit installiertem Octave führt `bash brinkman/run.sh` nach der Installation der Python-Pakete die Merkmalsberechnung, die Trainingsprüfungen, das Training, die Validierung und die Lernkurve aus.
+
+### Ergebnisse einordnen
+
+Auf den 180 Testfeldern betrug der Median des relativen Frobenius-Fehlers von K 0,61 %, das 95. Perzentil 2,50 % und das Maximum 6,01 %. Die Lernkurve verwendet eine feste Reihenfolge mit Seed 411 und verschachtelte Teilmengen. Für jede Größe wird nur anhand ihrer Trainingsfelder normiert. Die Kurve zeigt einen Lauf pro Größe.
+
+![Lernkurve für Brinkman](examples/brinkman/learning_curve.png)
+
+![Brinkman-Vorhersagen und spektrale Referenzen](examples/brinkman/parity.png)
+
+Die weiteren Kontrollen umfassen 24 Orientierungen aus neun FEM-Rechnungen, 29 zusätzliche Geometrien und eine Reihe von 180 Winkeln. Diese Gruppen sind getrennt auszuwerten. Die 413 Prüfungen entsprechen daher nicht 413 unabhängigen FEM-Rechnungen. Auf den 24 FEM-Kontrollen lag der maximale Fehler von K bei 1,46 %. Der Fehler des inversen Tensors R erreichte 8,74 %. Für die Beurteilung des Vorkonditionierers sind zusätzlich Residuum, Lösungsdifferenz und Laufzeit in Amandus erforderlich.
+
+[Datenerzeugung und Modellgrenzen](brinkman/README.md) · [Metriken](examples/brinkman/metrics.csv) · [Parametersuche](examples/brinkman/selection.csv)
+
+## Laplace in GNU Octave
+
+Laplace kann unabhängig von der Python-Umgebung ausgeführt werden. Für den kurzen Funktionstest genügen die ersten zwei Befehle. Der vollständige Lauf benötigt mehrere GB RAM.
 
 ```matlab
 setup_paths
+q = train_laplace('quick');
 l = train_laplace('full', 20261230);
-plot_results(l)
 ```
-
-| Modus | Training | Test | Ausgabe |
-|---|---:|---:|---|
-| Laplace quick | 800 | 200 | `runs/laplace_quick` |
-| Laplace full | 20 000 | 4 000 | `runs/laplace_full` |
-| Brinkman, finales Modell | 40 | 24 | `runs/brinkman` |
-
-Die Zahlen bezeichnen Raster. Mehrere Drehungen können zum selben Ausgangsmaterial gehören. Der vollständige Lauf benötigt mehrere GB RAM. Ein erneuter Lauf desselben Modus überschreibt die zugehörigen Ergebnisdateien. Frühere Versuche bei Bedarf vorher sichern.
-
-## Ergebnisse erneut anzeigen
-
-```matlab
-setup_paths
-plot_results('runs/brinkman')
-plot_results('runs/laplace_full')
-```
-
-`dataset.mat` enthält Eingaben und Referenzen. `evaluation.mat` enthält die ausgewerteten Vorhersagen. Aus diesen Daten entstehen `learning_curve.png` und `parity.png`. In der zweiten Grafik zeigt der Abstand zur Diagonalen den Vorhersagefehler. `learning_curve.csv` enthält die Zahlenwerte. Die Ordner unter `examples/` enthalten bereits ausgewertete Läufe.
-
-## Vom Raster zum Trainingspaar
-
-### Laplace
 
 `laplace/laplace_dataset.m` zieht zwei Permeabilitäten aus einer logarithmisch gleichverteilten Verteilung zwischen 0,01 und 10 Darcy. Die erste Schicht ist 1 bis 31 Zellen breit. Die zweite belegt den Rest der Periode. Acht zufällige Winkel zwischen 0° und 180° gehören gemeinsam zum Trainings- oder Testdatensatz.
 
@@ -61,47 +80,29 @@ Mit der Drehmatrix $Q(\theta)$ entsteht $K=Q\,\mathrm{diag}(K_{\parallel},K_{\pe
 
 `train_laplace.m` logarithmiert die 1 024 positiven Rasterwerte. `fit_prefixes.m` trennt Mittelwert und Abweichungen der Ausgaben und nutzt blockweise Cholesky-Zerlegungen. Das vermeidet den direkten Aufbau eines Systems mit 60 000 Zeilen und Spalten. Die Parameter sind fest gewählt mit $p=0{,}0001666191802$, $\gamma=1000/3$ und $\lambda=1$.
 
-### Brinkman
+## Tensoren und Diagramme
 
-`brinkman/cells.csv` enthält 26 FEM-Rechnungen ohne Kopfzeile. Jede Zeile hat 1 031 Werte in der Reihenfolge Breite, tx, ty, Kxx, Kyy, Kxy, Kyx und 1 024 Widerstandswerte. `brinkman_dataset.m` nimmt zwei Kontrollrichtungen heraus, prüft die Symmetrie und mittelt Kxy und Kyx. Bei Transposition und Spiegelung wird auch der Tensor transformiert. Identische Merkmalsvektoren werden nur einmal übernommen.
+Beide Modelle lernen die Einträge des Matrixlogarithmus eines symmetrischen, positiv definiten Tensors. Die Matrixexponentialfunktion bildet die Vorhersage auf einen positiv definiten Tensor ab. Bei Brinkman werden zuvor die logarithmischen Vorhersagen für Spiegelungen und Achsentausch in das ursprüngliche Koordinatensystem zurücktransformiert und gemittelt.
 
-Der erste Eingang ist der Flüssigkeitsanteil. Für jede der 25 Kombinationen von dx und dy zwischen −2 und 2 wird das Raster periodisch verschoben. Der Anteil der Zellen, deren Phase sich dadurch ändert, beschreibt die Schichtstruktur. Die Verschiebung (0, 0) liefert immer null. Zusammen ergeben sich 26 Merkmale. Unterschiedliche Geometrien können dieselben Merkmale besitzen.
+Nach der Berechnung der jeweiligen Lernkurve kann Octave die gespeicherten Ergebnisse mit einem Grafik-Backend darstellen.
 
-| Schritt | Breiten in Rasterzellen |
-|---|---|
-| Training zur Parameterwahl | 8, 16, 24 |
-| Validierung | 12, 20 |
-| Unabhängig gehaltene Testbreiten | 10, 14, 18 |
+```matlab
+setup_paths
+plot_results('runs/brinkman')
+plot_results('runs/laplace_quick')
+```
 
-`train_brinkman.m` prüft 54 Kombinationen aus $p$, $\lambda$ und $\gamma$. Die kleinste mittlere relative Validierungsabweichung bestimmt die Auswahl in `selection.mat`. Das abschließende Training schließt die Validierungsbreiten ein. Für weitere FEM-Daten benötigt `brinkman/generate_cells.sh` das separate Programm `brinkman3_cell` und seine Parameterdatei. Dieses Programm fehlt in der geprüften Amandus-Fassung. Ein kompatibler Datensatz lässt sich mit `train_brinkman('cells_new.csv')` einlesen.
+Alternativ erzeugt `python3 visualization/plot_brinkman.py` mit Matplotlib die beiden Brinkman-Grafiken im Stil der Beispiele. Die mitgelieferten Laplace-Beispiele stammen aus dem bisherigen vollständigen Lauf.
 
-## Gemeinsames Modell und Export
+## Übergabe an Amandus
 
-Die Implementierung in `mlssvr/` basiert auf [MLSSVR von Xu et al.](https://github.com/pzczxs/MLSSVR). Hinweise zu Urheberschaft und Lizenz stehen im Originalprojekt und in `COPYING`. Die Verzeichnisse `laplace/` und `brinkman/` legen die Eingaben fest. `common/` enthält die Tensoroperationen, Auswertung und Dateiausgabe. `visualization/` zeichnet die Ergebnisse. `tests/` prüft Training und Datentrennung.
-
-### Warum der Matrixlogarithmus?
-
-Ein symmetrischer positiv definiter Tensor besitzt positive Eigenwerte. Für $K=Q\,\mathrm{diag}(k_1,k_2)Q^T$ berechnet `tensor_log.m` den Logarithmus der Eigenwerte und setzt die Matrix wieder zusammen. Die drei Trainingsziele sind die Einträge xx, yy und xy dieser Matrix. Auch ein negatives Kxy ist zulässig.
-
-`common/predict_tensor.m` berechnet für einen Merkmalsvektor $x$ die drei Werte
-
-$$
-z(x)=b+\sum_{i=1}^{n}\exp(-p\lVert x-x_i\rVert_2^2)W_i.
-$$
-
-Aus diesen Werten entsteht eine symmetrische Matrix. Die Matrixexponentialfunktion bildet sie auf einen positiv definiten Tensor ab. Diese Eigenschaft garantiert allein keine hohe Vorhersagegenauigkeit.
-
-### Übergabe an Amandus
-
-`common/export_model.m` schreibt je Lauf ein Modell und die zugehörigen Prüfdaten. Für den regulären Einsatz die Dateien jeweils zusammen übernehmen.
-
-| Verzeichnis | Modell | Prüfdaten |
+| Quelle | Gewichte | Prüfung |
 |---|---|---|
-| `runs/laplace_full` | `laplace.bin` | `laplace_test.csv` |
-| `runs/brinkman` | `brinkman.bin` | `brinkman_test.csv` |
+| `runs/brinkman/` | `brinkman.txt` (BKV3) | `brinkman_test.csv` |
+| `runs/laplace_full/` | `laplace.bin` (ML3T) | `laplace_test.csv` |
 
-Das Binärformat verwendet Little Endian. Auf die vier Kennzeichenbytes ML3T oder BR3K folgen Version 1, Anzahl der Trainingsraster und Merkmalszahl als uint32. ML3T enthält zusätzlich die Ausgabezahl 3 als uint32. Danach folgen als double der Kernelparameter p, die Merkmalsmatrix und die Gewichtsmatrix jeweils zeilenweise sowie drei Biaswerte.
+Jeweils beide Dateien einer Zeile zusammen nach `amandus-copy/machine_learning/models/` übernehmen und dort die C++-Tests ausführen. Die Skripte kopieren keine Dateien in andere Repositories. Der kurze Laplace-Lauf verwendet die gleichen Dateinamen und ist nur für lokale Tests vorgesehen.
 
-Die Testdateien beginnen mit 1 024 Rohwerten und drei Octave-Prognosen in der Reihenfolge Kxx, Kyy, Kxy. Brinkman ergänzt die drei FEM-Werte. Die Laplace-Datei enthält 1 027 Spalten, die Brinkman-Datei 1 030. Die Laplace-Validierung in C++ prüft somit die Übereinstimmung mit Octave. Für die analytische Genauigkeit sind die Referenzen in `evaluation.mat` maßgeblich.
+Die CSV enthält zuerst 1024 Rohwerte, dann drei Vorhersagen in der Reihenfolge xx, yy, xy. Bei Brinkman folgen drei FEM-Werte. Die Indexreihenfolge ist für Brinkman 32·x+y mit nach oben wachsendem y und für Laplace 32·Zeile+Spalte von oben nach unten. Die Laplace-CSV prüft den Export. Die analytischen Referenzen stehen in `evaluation.mat`.
 
-[Weiter zur Integration in Amandus](https://github.com/wladysh/amandus-bachelorarbeit/blob/final/amandus-copy/machine_learning/README.md)
+Die ursprüngliche [Toolbox von Xu](https://github.com/pzczxs/MLSSVR) ist in `mlssvr/` enthalten. Siehe auch [COPYING](COPYING).

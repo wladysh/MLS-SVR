@@ -18,10 +18,17 @@ function check_training()
         pred = Kerfun('rbf', X(te, :), X(tr, :), p, 0) * W{i} + b{i};
         assert(max(abs(ref(:) - pred(:))) < 1e-7);
     end
+    % Compare the coupled Brinkman solve with Xu on a small training subset.
     root = setup_paths();
-    [F, features, ~, split, meta] = brinkman_dataset(fullfile(root, 'brinkman', 'cells.csv'));
-    assert(isequal(size(features), [64 26]) && size(F, 2) == 1024);
-    assert(isempty(intersect(meta(split == 3, 1), meta(split ~= 3, 1))));
-    assert(all(features(:, 14) == 0));
+    source = fullfile(root, 'runs', 'brinkman', 'training.mat');
+    assert(exist(source, 'file') == 2, 'Run python3 brinkman/prepare.py first');
+    d = load(source);
+    assert(isequal(size(d.X), [2796 38]) && isequal(size(d.Y), [2796 3]));
+    tr = 1:24; te = 25:48;
+    [alpha, bias] = MLSSVRTrain(d.X(tr,:), d.Y(tr,:), d.gamma, d.lambda, d.p);
+    ref = MLSSVRPredict(d.X(te,:), d.Y(te,:), d.X(tr,:), alpha, bias, d.lambda, d.p);
+    [W,b] = fit_brinkman(d.X(tr,:), d.Y(tr,:), d.gamma, d.lambda, d.p);
+    pred = Kerfun('rbf', d.X(te,:), d.X(tr,:), d.p, 0) * W + b;
+    assert(max(abs(ref(:)-pred(:))) < 1e-7);
     disp('Training checks passed');
 end
