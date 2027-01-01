@@ -4,6 +4,7 @@ Dieses Projekt trainiert zwei Modelle für den effektiven Permeabilitätstensor 
 
 | Modell | Eingabe | Training | Referenz im Haupttest |
 |---|---|---:|---|
+| Laplace LB2 | 41 Merkmale, zwei Phasen | 4900 Raster | 1400 Q1-FEM-Tensoren |
 | Laplace, quick | 1024 positive Koeffizienten | 800 Raster | 200 analytische Tensoren |
 | Laplace, full | 1024 positive Koeffizienten | 20 000 Raster | 4000 analytische Tensoren |
 | Brinkman | 38 Merkmale aus einem binären Raster | 2796 Raster | 180 spektral berechnete Tensoren |
@@ -57,7 +58,18 @@ Die weiteren Kontrollen umfassen 24 Orientierungen aus neun FEM-Rechnungen, 29 z
 
 [Datenerzeugung und Modellgrenzen](brinkman/README.md) · [Metriken](examples/brinkman/metrics.csv) · [Parametersuche](examples/brinkman/selection.csv)
 
-## Laplace in GNU Octave
+## Laplace LB2 für zwei bis acht Schichten
+
+Der [Trainingsablauf](laplace/binary/README.md) erzeugt `runs/laplace_binary/laplace.txt`. Die Koeffizienten liegen zwischen 0,01 und 10. Das Modell verarbeitet das Feld zeilenweise von oben nach unten. Für die Abbildungen nach der Validierung aus dem Projektverzeichnis ausführen
+
+```bash
+python3 laplace/binary/curve.py
+python3 visualization/plot_lb2.py
+```
+
+Die [Beispielgrafiken](examples/laplace_binary/) beruhen auf den 700 unabhängigen Rastern ohne die 210 separaten Extremfälle. Die Lernkurve verwendet eine feste zufällige Reihenfolge, die Skalierung und Kernelparameter des vollständigen Trainings und eine Python-Nachbildung des gekoppelten Lösers. Die Referenzgewichte für die mitgelieferten Grafiken wurden in Python trainiert. Für LB2 lag der mittlere relative Frobeniusfehler bei 0,305 % und das 95. Perzentil bei 1,233 %. Bei festem Kontrast 1000 stiegen diese Werte auf 4,065 % und 14,042 %.
+
+## Bisheriges Laplace-Modell in GNU Octave
 
 Laplace kann unabhängig von der Python-Umgebung ausgeführt werden. Für den kurzen Funktionstest genügen die ersten zwei Befehle. Der vollständige Lauf benötigt mehrere GB RAM.
 
