@@ -11,5 +11,6 @@ function dest = train_brinkman()
   fprintf(fid,'BKV3 %d %d %.17g\n',n,columns(X),p);
   fprintf(fid,'%.17g\n',[mu(:);sd(:);bias(:);reshape(X',[],1);reshape(W',[],1)]);
   fclose(fid);
+  export_packed(fullfile(dest,'brinkman.bin'),'B3B1',n,columns(X),p,[mu(:);sd(:);bias(:);reshape(X',[],1);reshape(W',[],1)]);
   dlmwrite(fullfile(dest,'octave_check.csv'),K(1:10,:)*W+bias,'precision','%.17g');
 end

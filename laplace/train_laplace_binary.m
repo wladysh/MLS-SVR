@@ -19,5 +19,6 @@ function out = train_laplace_binary()
   fprintf(fid,'LB2 4900 41 %.17g\n',d.p);
   fprintf(fid,'%.17g\n',values);
   assert(fclose(fid)==0);
+  export_packed(fullfile(out,'laplace.bin'),'L2B1',4900,41,d.p,values);
   disp('LB2 training complete');
 end

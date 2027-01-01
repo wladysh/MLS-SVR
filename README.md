@@ -5,8 +5,6 @@ Dieses Projekt trainiert zwei Modelle für den effektiven Permeabilitätstensor 
 | Modell | Eingabe | Training | Referenz im Haupttest |
 |---|---|---:|---|
 | Laplace LB2 | 41 Merkmale, zwei Phasen | 4900 Raster | 1400 Q1-FEM-Tensoren |
-| Laplace, quick | 1024 positive Koeffizienten | 800 Raster | 200 analytische Tensoren |
-| Laplace, full | 1024 positive Koeffizienten | 20 000 Raster | 4000 analytische Tensoren |
 | Brinkman | 38 Merkmale aus einem binären Raster | 2796 Raster | 180 spektral berechnete Tensoren |
 
 ## Brinkman unter WSL und Windows
@@ -69,52 +67,16 @@ python3 visualization/plot_lb2.py
 
 Die [Beispielgrafiken](examples/laplace_binary/) beruhen auf den 700 unabhängigen Rastern ohne die 210 separaten Extremfälle. Die Lernkurve verwendet eine feste zufällige Reihenfolge, die Skalierung und Kernelparameter des vollständigen Trainings und eine Python-Nachbildung des gekoppelten Lösers. Die Referenzgewichte für die mitgelieferten Grafiken wurden in Python trainiert. Für LB2 lag der mittlere relative Frobeniusfehler bei 0,305 % und das 95. Perzentil bei 1,233 %. Bei festem Kontrast 1000 stiegen diese Werte auf 4,065 % und 14,042 %.
 
-## Bisheriges Laplace-Modell in GNU Octave
-
-Laplace kann unabhängig von der Python-Umgebung ausgeführt werden. Für den kurzen Funktionstest genügen die ersten zwei Befehle. Der vollständige Lauf benötigt mehrere GB RAM.
-
-```matlab
-setup_paths
-q = train_laplace('quick');
-l = train_laplace('full', 20261230);
-```
-
-`laplace/laplace_dataset.m` zieht zwei Permeabilitäten aus einer logarithmisch gleichverteilten Verteilung zwischen 0,01 und 10 Darcy. Die erste Schicht ist 1 bis 31 Zellen breit. Die zweite belegt den Rest der Periode. Acht zufällige Winkel zwischen 0° und 180° gehören gemeinsam zum Trainings- oder Testdatensatz.
-
-Für den Anteil $f=d/32$ und die Permeabilitäten $a,b$ gilt entlang und quer zu den Schichten
-
-$$
-K_{\parallel}=fa+(1-f)b,\qquad
-K_{\perp}=\left(f/a+(1-f)/b\right)^{-1}.
-$$
-
-Mit der Drehmatrix $Q(\theta)$ entsteht $K=Q\,\mathrm{diag}(K_{\parallel},K_{\perp})Q^T$. Bei $a=1$, $b=5$ und gleicher Dicke sind die Hauptwerte 3 und 5/3. Bei 45° ergeben sich $K_{xx}=K_{yy}=7/3$ und $K_{xy}=2/3$. Damit lässt sich auch die Vorzeichenkonvention prüfen.
-
-`train_laplace.m` logarithmiert die 1 024 positiven Rasterwerte. `fit_prefixes.m` trennt Mittelwert und Abweichungen der Ausgaben und nutzt blockweise Cholesky-Zerlegungen. Das vermeidet den direkten Aufbau eines Systems mit 60 000 Zeilen und Spalten. Die Parameter sind fest gewählt mit $p=0{,}0001666191802$, $\gamma=1000/3$ und $\lambda=1$.
-
-## Tensoren und Diagramme
-
-Beide Modelle lernen die Einträge des Matrixlogarithmus eines symmetrischen, positiv definiten Tensors. Die Matrixexponentialfunktion bildet die Vorhersage auf einen positiv definiten Tensor ab. Bei Brinkman werden zuvor die logarithmischen Vorhersagen für Spiegelungen und Achsentausch in das ursprüngliche Koordinatensystem zurücktransformiert und gemittelt.
-
-Nach der Berechnung der jeweiligen Lernkurve kann Octave die gespeicherten Ergebnisse mit einem Grafik-Backend darstellen.
-
-```matlab
-setup_paths
-plot_results('runs/brinkman')
-plot_results('runs/laplace_quick')
-```
-
-Alternativ erzeugt `python3 visualization/plot_brinkman.py` mit Matplotlib die beiden Brinkman-Grafiken im Stil der Beispiele. Die mitgelieferten Laplace-Beispiele stammen aus dem bisherigen vollständigen Lauf.
-
 ## Übergabe an Amandus
 
-| Quelle | Gewichte | Prüfung |
+Die Trainingsfunktionen schreiben im jeweiligen Ausgabeverzeichnis eine Binärdatei und eine TXT-Referenz. Die TXT-Dateien dienen nur der lokalen Python-Validierung.
+
+| Quelle | Dateien | Ziel unter machine_learning/models |
 |---|---|---|
-| `runs/brinkman/` | `brinkman.txt` (BKV3) | `brinkman_test.csv` |
-| `runs/laplace_full/` | `laplace.bin` (ML3T) | `laplace_test.csv` |
+| runs/brinkman/ | brinkman.bin, brinkman_test.csv | Hauptverzeichnis |
+| runs/laplace_binary/ | laplace.bin | Hauptverzeichnis |
 
-Jeweils beide Dateien einer Zeile zusammen nach `amandus-copy/machine_learning/models/` übernehmen und dort die C++-Tests ausführen. Die Skripte kopieren keine Dateien in andere Repositories. Der kurze Laplace-Lauf verwendet die gleichen Dateinamen und ist nur für lokale Tests vorgesehen.
+Das Binärformat enthält vier Kennbytes (L2B1 oder B3B1), n und d als uint32, den Kernelparameter p und alle weiteren Werte als IEEE-754 binary64, jeweils Little Endian. Reihenfolge der Daten nach p ist Mittelwerte, Skalen, Bias, Trainingszeilen und Gewichtszeilen. Bereits vorhandene TXT-Dateien können ohne erneutes Training mit `python3 common/pack_models.py eingabe.txt ausgabe.bin` konvertiert werden.
 
-Die CSV enthält zuerst 1024 Rohwerte, dann drei Vorhersagen in der Reihenfolge xx, yy, xy. Bei Brinkman folgen drei FEM-Werte. Die Indexreihenfolge ist für Brinkman 32·x+y mit nach oben wachsendem y und für Laplace 32·Zeile+Spalte von oben nach unten. Die Laplace-CSV prüft den Export. Die analytischen Referenzen stehen in `evaluation.mat`.
 
 Die ursprüngliche [Toolbox von Xu](https://github.com/pzczxs/MLSSVR) ist in `mlssvr/` enthalten. Siehe auch [COPYING](COPYING).

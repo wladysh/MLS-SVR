@@ -1,6 +1,6 @@
 # Laplace mit zwei Phasen
 
-Dieser zusätzliche Trainingsweg verwendet 41 Merkmale und das Textformat LB2. Die bisherigen Aufrufe train_laplace('quick') und train_laplace('full') bleiben erhalten.
+Das Modell verwendet 41 Merkmale. Octave exportiert laplace.bin für Amandus und laplace.txt für die Python-Validierung.
 
 Im Projektverzeichnis unter Linux oder WSL mit Python, NumPy, SciPy und g++ ausführen
 
