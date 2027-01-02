@@ -1,4 +1,4 @@
-function [W,bias,K] = fit_laplace_binary(X,Y,gamma,lambda,p)
+function [W,bias,K] = fit_model(X,Y,gamma,lambda,p)
   n=rows(X); m=columns(Y);
   D=sum(X.^2,2);
   K=exp(-p*max(0,D+D'-2*(X*X')));
